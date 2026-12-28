@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Windward Oʻahu Low-Poly Flora Showcase</title>
+<title>Windward Oʻahu Low-Poly Flora and Fauna Showcase</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #1b2822; color: #f4f6f4; }
@@ -30,18 +30,20 @@
 </head>
 <body>
 <div id="hud">
-  <h1>Windward Oʻahu Low-Poly Flora</h1>
-  <p>Left-drag to orbit • Right-drag to pan • Scroll to zoom • Hover any plant to inspect species and triangle count.</p>
+  <h1>Windward Oʻahu Low-Poly Flora and Fauna</h1>
+  <p>Left-drag to orbit • Right-drag to pan • Scroll to zoom • Hover any plant or animal to inspect species and triangle count.</p>
   <div class="controls">
     <button class="active" data-zone="all">All Zones (22)</button>
     <button data-zone="ridge">Native Ridge</button>
     <button data-zone="gulch">Gulch &amp; Ferns</button>
     <button data-zone="valley">Canoe Groves</button>
     <button data-zone="lowland">Lowland Giants</button>
+    <button data-zone="water">Water Life</button>
+    <button class="active" id="wildToggle">Wildlife: on</button>
   </div>
 </div>
 <div id="stats">Total triangles: --</div>
-<div id="tooltip">Hover over a tree or fern to inspect</div>
+<div id="tooltip">Hover over a plant or animal to inspect</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -720,25 +722,286 @@ const meshes = specimens.map((item) => {
 document.getElementById('stats').textContent =
   `${meshes.length} models | Total triangles: ${totalTris.toLocaleString()}`;
 
+// ---------- Wildlife ----------
+// Every animal faces +Z. Parts are [radius, position, stretch, color].
+const solid = (list) => mergeGeometries(list.map(([r, p, sc, c]) => blob(r, p, sc, c, 0)), false);
+const stick = (a, b, r, c) => tube([a, b], r, c, 1);
+const spike = (r, len, pos, rx, color) => {
+  const g = new THREE.ConeGeometry(r, len, 4);
+  g.rotateX(rx); g.translate(...pos);
+  return paint(g, color);
+};
+const animalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, flatShading: true, side: THREE.DoubleSide });
+const mesh = (geo) => { const m = new THREE.Mesh(geo, animalMat); m.castShadow = true; return m; };
+const eyes = (x, y, z, r = 0.035, c = 0x111111) => [[r, [-x, y, z], [1, 1, 1], c], [r, [x, y, z], [1, 1, 1], c]];
+
+// Flat wing made of two triangles: inner panel and tip
+function wing(side, span, chord, sweep, color, tipColor) {
+  const tri = (pts, c) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
+    return paint(g, c);
+  };
+  const mid = side * span * 0.5;
+  return mesh(mergeGeometries([
+    tri([[0, 0, chord / 2], [mid, 0, chord * 0.6], [0, 0, -chord / 2]], color),
+    tri([[mid, 0, chord * 0.6], [side * span, 0, -sweep], [0, 0, -chord / 2]], tipColor)
+  ], false));
+}
+function flyer(body, span, chord, sweep, color, tip = color) {
+  const g = new THREE.Group();
+  g.add(mesh(body));
+  g.userData.wings = [-1, 1].map((side) => {
+    const w = wing(side, span, chord, sweep, color, tip);
+    w.userData.side = side; g.add(w); return w;
+  });
+  return g;
+}
+// Standing bird: body, head, beak, legs
+function bird({ body, head = body, beak = 0x333333, legs = 0x8a6a4a, legH = 0.25, beakLen = 0.18, extra = [] }) {
+  const g = new THREE.Group();
+  const y = legH + 0.18;
+  const parts = [
+    solid([[0.22, [0, y, 0], [0.9, 0.85, 1.35], body]]),
+    stick([-0.08, legH, 0], [-0.08, 0, 0], 0.025, legs),
+    stick([0.08, legH, 0], [0.08, 0, 0], 0.025, legs),
+    spike(0.1, 0.35, [0, y, -0.38], -Math.PI / 2, body)
+  ];
+  g.add(mesh(mergeGeometries(parts, false)));
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, y + 0.15, 0.2);
+  headGroup.add(mesh(mergeGeometries([
+    solid([[0.13, [0, 0.06, 0.05], [1, 1, 1], head], ...eyes(0.11, 0.09, 0.1)]),
+    spike(0.04, beakLen, [0, 0.05, 0.16 + beakLen / 2], Math.PI / 2, beak),
+    ...extra
+  ], false)));
+  g.add(headGroup);
+  g.userData.head = headGroup;
+  return g;
+}
+
+// Sky
+const iwa = () => flyer(mergeGeometries([
+  solid([[0.3, [0, 0, 0], [0.8, 0.8, 2], 0x14161c], [0.14, [0, 0.03, 0.6], [1, 1, 1], 0x14161c], [0.13, [0, -0.12, 0.5], [1, 1, 1], 0xd8241f]]),
+  stick([0, 0.03, 0.65], [0, 0, 1.05], 0.035, 0x999999),
+  stick([0, 0, -0.45], [-0.35, 0, -1.4], 0.04, 0x14161c),
+  stick([0, 0, -0.45], [0.35, 0, -1.4], 0.04, 0x14161c)
+], false), 2.2, 0.5, 0.6, 0x14161c);
+
+const koae = () => flyer(mergeGeometries([
+  solid([[0.22, [0, 0, 0], [0.8, 0.8, 1.9], 0xffffff], [0.12, [0, 0.04, 0.45], [1, 1, 1], 0xffffff], ...eyes(0.1, 0.07, 0.5)]),
+  spike(0.05, 0.22, [0, 0.03, 0.65], Math.PI / 2, 0xf2a21f),
+  stick([-0.04, 0, -0.35], [-0.08, 0, -1.9], 0.03, 0xffffff),
+  stick([0.04, 0, -0.35], [0.08, 0, -1.9], 0.03, 0xffffff)
+], false), 1.3, 0.38, 0.25, 0xffffff, 0x1a1a1a);
+
+const manu = () => flyer(mergeGeometries([
+  solid([[0.18, [0, 0, 0], [0.9, 0.9, 1.5], 0xffffff], [0.13, [0, 0.07, 0.27], [1, 1, 1], 0xffffff], ...eyes(0.11, 0.1, 0.33, 0.055)]),
+  spike(0.035, 0.25, [0, 0.06, 0.5], Math.PI / 2, 0x1d2430),
+  spike(0.1, 0.35, [0, 0, -0.4], -Math.PI / 2, 0xffffff)
+], false), 0.75, 0.3, 0.15, 0xffffff);
+
+const pueo = () => flyer(solid([
+  [0.25, [0, 0, 0], [0.9, 0.9, 1.3], 0x8a6a45], [0.22, [0, 0.1, 0.32], [1, 1, 0.9], 0x8a6a45],
+  [0.17, [0, 0.1, 0.46], [1, 1, 0.3], 0xe8d8b5], ...eyes(0.075, 0.14, 0.52, 0.05, 0xffd21f),
+  [0.03, [0, 0.06, 0.53], [1, 1, 1], 0x222222], [0.12, [0, -0.14, 0.08], [1, 0.6, 1.6], 0xd9c59c]
+]), 1.2, 0.55, 0.1, 0x8a6a45, 0x5c432b);
+
+const bat = () => flyer(solid([
+  [0.14, [0, 0, 0], [0.9, 0.9, 1.4], 0x8b4a32], [0.1, [0, 0.03, 0.22], [1, 1, 1], 0x9c5a3c],
+  [0.04, [-0.07, 0.13, 0.22], [0.8, 1.6, 0.6], 0x6b3525], [0.04, [0.07, 0.13, 0.22], [0.8, 1.6, 0.6], 0x6b3525]
+]), 0.75, 0.35, 0.3, 0x5b2f24, 0xd8d0c8);
+
+// Water and shore
+const aeo = () => bird({ body: 0x111418, beak: 0x111111, legs: 0xff6fa5, legH: 0.8, beakLen: 0.35,
+  extra: [blob(0.08, [0, 0.01, 0.11], [1, 1, 1], 0xffffff, 0)] });
+const alae = () => bird({ body: 0x3a3f47, beak: 0xf2c51f, legs: 0x9aa83a, legH: 0.15,
+  extra: [blob(0.07, [0, 0.13, 0.15], [0.8, 1.3, 0.6], 0xe81c1c, 0)] });
+const auku = () => bird({ body: 0x8c929a, head: 0x20242c, beak: 0x1c1c1c, legs: 0xd8b43a, legH: 0.3, beakLen: 0.32 });
+const kolea = () => bird({ body: 0x9a7a2e, head: 0xc2a24a, legs: 0x444444, legH: 0.38,
+  extra: [blob(0.09, [0, -0.03, 0.07], [1, 0.8, 1], 0x1d1a15, 0)] });
+
+function honu() {
+  const g = new THREE.Group();
+  g.add(mesh(solid([
+    [0.6, [0, 0.28, 0], [1, 0.42, 1.25], 0x5e6b32], [0.5, [0, 0.18, 0], [1, 0.3, 1.2], 0xc9bd7a],
+    [0.2, [0, 0.28, 0.88], [0.9, 0.8, 1.3], 0x6f7d45], ...eyes(0.16, 0.34, 0.98)
+  ])));
+  g.userData.wings = [-1, 1].map((side) => {
+    const f = mesh(solid([[0.3, [side * 0.45, 0, -0.05], [1.6, 0.15, 0.6], 0x6f7d45]]));
+    f.position.set(side * 0.4, 0.2, 0.4); f.userData.side = side; g.add(f); return f;
+  });
+  g.add(mesh(solid([[0.18, [-0.45, 0.15, -0.65], [1.2, 0.2, 0.8], 0x6f7d45], [0.18, [0.45, 0.15, -0.65], [1.2, 0.2, 0.8], 0x6f7d45]])));
+  return g;
+}
+
+// Forest and backyard
+const apapane = () => bird({ body: 0xb5121b, beak: 0x111111, legs: 0x222222, legH: 0.12,
+  extra: [blob(0.07, [0, -0.1, -0.2], [2.4, 0.8, 1.6], 0x141414, 0)] });
+const elepaio = () => {
+  const g = bird({ body: 0x7a4e2d, legH: 0.12, extra: [blob(0.08, [0, -0.04, 0.05], [1.1, 0.9, 1], 0xf4efe4, 0)] });
+  g.add(mesh(stick([0, 0.33, -0.25], [0, 0.72, -0.62], 0.05, 0x5a3820))); // cocked tail
+  return g;
+};
+const cardinal = () => bird({ body: 0x9aa0a8, head: 0xd11f26, beak: 0xd9b08c, legs: 0x6a5a50,
+  extra: [spike(0.07, 0.28, [0, 0.25, 0], -0.4, 0xd11f26)] });
+const mynah = () => bird({ body: 0x5a3b28, head: 0x121212, beak: 0xf5c518, legs: 0xf5c518,
+  extra: [blob(0.05, [-0.11, 0.08, 0.09], [0.6, 0.8, 1.4], 0xf5c518, 0), blob(0.05, [0.11, 0.08, 0.09], [0.6, 0.8, 1.4], 0xf5c518, 0),
+    blob(0.06, [0, -0.2, -0.12], [3.4, 0.6, 1], 0xffffff, 0)] });
+const moa = () => {
+  const g = bird({ body: 0x8a2f16, head: 0xe0a01c, beak: 0xd8b060, legs: 0x8c8a5a, legH: 0.32,
+    extra: [blob(0.08, [0, 0.2, 0.05], [0.4, 1, 1.4], 0xe01b1b, 0), blob(0.13, [0, -0.08, -0.02], [1, 1.2, 1], 0xe0a01c, 0)] });
+  [-0.08, 0, 0.08].forEach((x) => g.add(mesh(tube([[x, 0.5, -0.25], [x * 2, 1.05, -0.5], [x * 3, 0.95, -0.85], [x * 3, 0.55, -1.0]], 0.045, 0x14523f, 8))));
+  return g;
+};
+
+// Ground critters
+function puaa() {
+  const g = new THREE.Group();
+  const parts = [solid([[0.5, [0, 0.65, 0], [0.85, 0.85, 1.4], 0x2e221c]])];
+  [[-0.25, 0.4], [0.25, 0.4], [-0.25, -0.4], [0.25, -0.4]].forEach(([x, z]) => parts.push(stick([x, 0.45, z], [x, 0, z], 0.09, 0x241a15)));
+  g.add(mesh(mergeGeometries(parts, false)));
+  const head = new THREE.Group();
+  head.position.set(0, 0.7, 0.6);
+  head.add(mesh(mergeGeometries([
+    solid([[0.3, [0, 0, 0.1], [0.9, 0.9, 1.2], 0x2e221c], ...eyes(0.22, 0.1, 0.3),
+      [0.09, [-0.2, 0.28, 0], [0.7, 1.4, 0.5], 0x1f1712], [0.09, [0.2, 0.28, 0], [0.7, 1.4, 0.5], 0x1f1712]]),
+    spike(0.17, 0.4, [0, -0.06, 0.55], Math.PI / 2, 0x4a3830),
+    blob(0.09, [0, -0.06, 0.72], [1, 1, 0.35], 0x8a6a60, 0)
+  ], false)));
+  g.add(head); g.userData.head = head;
+  return g;
+}
+function mongoose() {
+  const g = new THREE.Group();
+  const parts = [solid([[0.17, [0, 0.24, 0], [0.8, 0.8, 2.4], 0xa07a3a], [0.11, [0, 0.32, 0.45], [1, 1, 1.2], 0xa07a3a], ...eyes(0.08, 0.36, 0.54, 0.022)]),
+    spike(0.07, 0.22, [0, 0.3, 0.65], Math.PI / 2, 0x7a5a28),
+    spike(0.1, 0.8, [0, 0.27, -0.75], -Math.PI / 2, 0x8f6c32)];
+  [[-0.1, 0.25], [0.1, 0.25], [-0.1, -0.25], [0.1, -0.25]].forEach(([x, z]) => parts.push(stick([x, 0.2, z], [x, 0, z], 0.035, 0x6b4f24)));
+  g.add(mesh(mergeGeometries(parts, false)));
+  return g;
+}
+function gecko() {
+  const g = new THREE.Group();
+  const parts = [solid([[0.1, [0, 0.08, 0], [0.9, 0.6, 2], 0x7ee02a], [0.08, [0, 0.09, 0.26], [1, 0.7, 1.2], 0x7ee02a],
+    ...eyes(0.07, 0.12, 0.3, 0.03, 0x1fa8ff), [0.025, [0, 0.15, -0.05], [1, 0.5, 1], 0xe0301f], [0.025, [0.03, 0.145, -0.13], [1, 0.5, 1], 0xe0301f],
+    [0.04, [0, 0.14, 0.13], [1.5, 0.4, 1], 0xf2c33a]]),
+    tube([[0, 0.07, -0.18], [0, 0.05, -0.4], [0.14, 0.05, -0.55]], 0.03, 0x6ccc25, 6)];
+  [[-1, 0.12], [1, 0.12], [-1, -0.12], [1, -0.12]].forEach(([s, z]) => parts.push(stick([0, 0.07, z], [s * 0.2, 0, z], 0.022, 0x6ccc25)));
+  g.add(mesh(mergeGeometries(parts, false)));
+  return g;
+}
+
+// Coastal cove for the water animals
+const COVE = { x: -18, z: -1.5 };
+const coveY = sampleGroundY(COVE.x, COVE.z) + 0.5;
+const cove = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.3, 1, 14),
+  new THREE.MeshStandardMaterial({ color: 0x3f8fa3, roughness: 0.3, flatShading: true }));
+cove.position.set(COVE.x, coveY - 0.5, COVE.z);
+scene.add(cove);
+
+// name, builder, zone, scale, motion, settings
+const wildlife = [];
+function place(name, make, zone, scale, mode, o) {
+  const g = make();
+  g.scale.setScalar(scale);
+  let tris = 0;
+  g.traverse((c) => { if (c.isMesh) tris += c.geometry.attributes.position.count / 3; });
+  Object.assign(g.userData, { name, zone, tris: Math.round(tris), mode, o });
+  scene.add(g); wildlife.push(g);
+}
+// Flight loops: center x, height, center z, radius, speed, flap rate, flap size
+place('ʻIwa (Great Frigatebird)', iwa, 'ridge', 1.1, 'fly', [-3, 16, -6, 12, 0.18, 2, 0.2]);
+place('Koaʻe Kea (White-tailed Tropicbird)', koae, 'ridge', 1.1, 'fly', [7, 13, -9, 6, 0.35, 6, 0.45]);
+place('Manu-o-Kū (White Fairy Tern)', manu, 'lowland', 1.1, 'fly', [-6, 9, 8, 4, 0.5, 9, 0.6]);
+place('Pueo (Hawaiian Short-eared Owl)', pueo, 'ridge', 1.1, 'fly', [-10, 9.5, -10, 4.5, 0.3, 4, 0.5]);
+place('ʻŌpeʻapeʻa (Hawaiian Hoary Bat)', bat, 'gulch', 1.1, 'fly', [6, 6.5, -4, 3, 0.9, 14, 0.8]);
+place('ʻApapane', apapane, 'ridge', 1.4, 'perch', [-12, 4.7, -11]);
+place('Oʻahu ʻElepaio', elepaio, 'valley', 1.4, 'perch', [1, 2.5, 4]);
+// Ground loops: x, z, walking distance, speed
+place('Aeʻo (Hawaiian Stilt)', aeo, 'water', 1.5, 'wade', [-19.5, -0.5, 0.8, 0.5]);
+place('ʻAlae ʻUla (Hawaiian Gallinule)', alae, 'water', 1.6, 'wade', [-17.5, -3, 1.2, 0.4]);
+place('ʻAukuʻu (Black-crowned Night Heron)', auku, 'water', 1.5, 'wade', [-15.5, -0.5, 0, 0.3]);
+place('Honu (Hawaiian Green Sea Turtle)', honu, 'water', 1.2, 'swim', [1.8, 0.25]);
+place('Kōlea (Pacific Golden Plover)', kolea, 'lowland', 1.4, 'walk', [-7, 14.5, 2, 1.2]);
+place('Red-crested Cardinal', cardinal, 'lowland', 1.4, 'walk', [-2, 14, 1, 0.9]);
+place('Mynah', mynah, 'lowland', 1.4, 'walk', [3, 14.5, 1.5, 1.4]);
+place('Moa (Feral Chicken)', moa, 'lowland', 1.3, 'walk', [8, 14, 1.8, 0.7]);
+place('Puaʻa (Feral Pig)', puaa, 'gulch', 1.2, 'walk', [-5, -0.5, 1.5, 0.4]);
+place('Small Indian Mongoose', mongoose, 'valley', 1.4, 'walk', [5, 6.8, 4, 1.6]);
+place('Gold Dust Day Gecko', gecko, 'valley', 1.8, 'cling', [-5.5, 1.8, 3.42]);
+
+function updateWildlife(t) {
+  wildlife.forEach((g, i) => {
+    const { mode, o, wings, head } = g.userData;
+    if (mode === 'fly') {
+      const [cx, h, cz, r, speed, rate, size] = o;
+      const a = t * speed + i;
+      g.position.set(cx + Math.cos(a) * r, h + Math.sin(t * 0.7 + i) * 0.4, cz + Math.sin(a) * r);
+      g.rotation.y = -a;
+      wings.forEach((w) => { w.rotation.z = Math.sin(t * rate) * size * w.userData.side; });
+    } else if (mode === 'swim') {
+      const [r, speed] = o;
+      const a = t * speed;
+      g.position.set(COVE.x + Math.cos(a) * r, coveY - 0.1, COVE.z + Math.sin(a) * r);
+      g.rotation.y = -a;
+      wings.forEach((w) => { w.rotation.z = Math.sin(t * 2) * 0.35 * w.userData.side; });
+    } else if (mode === 'perch') {
+      g.position.set(o[0], o[1] + Math.max(0, Math.sin(t * 3 + i)) * 0.12, o[2]);
+      g.rotation.y = Math.sin(t * 0.6 + i) * 0.8;
+    } else if (mode === 'cling') {
+      g.position.set(...o);
+      g.rotation.x = -Math.PI / 2; // head up the trunk
+    } else {
+      // Two poses: forage in place, then walk
+      const [x, z, dist, speed] = o;
+      const phase = t * speed + i;
+      const moving = Math.sin(phase * 2) > 0;
+      const px = x + Math.sin(phase) * dist;
+      const bob = moving ? Math.abs(Math.sin(t * 10)) * 0.05 : 0;
+      g.position.set(px, (mode === 'wade' ? coveY - 0.15 : sampleGroundY(px, z)) + bob, z);
+      g.rotation.y = Math.cos(phase) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      if (head) head.rotation.x = moving ? 0 : Math.max(0, Math.sin(t * 5 + i)) * 0.8;
+    }
+  });
+}
+
 // ---------- Zone filtering and hover ----------
 const zoneTargets = {
   all:     { pos: [0, 19, 37], target: [0, 2.5, 0] },
   ridge:   { pos: [0, 11, -1], target: [0, 4.2, -11] },
   gulch:   { pos: [0, 8, 6],   target: [0, 2.2, -4] },
   valley:  { pos: [0, 10, 16], target: [0, 2.4, 3] },
+  water:   { pos: [-18, 8, 10],  target: [-17.5, 2, -1.5] },
   lowland: { pos: [0, 13, 36], target: [0, 3.8, 10.5] },
 };
 
 const desiredCamPos = new THREE.Vector3(...zoneTargets.all.pos);
 const desiredTarget = new THREE.Vector3(...zoneTargets.all.target);
 let isTransitioning = false;
+let activeZone = 'all';
+let showWildlife = true;
+function applyFilter() {
+  const inZone = (o) => activeZone === 'all' || o.userData.zone === activeZone;
+  meshes.forEach((m) => { m.visible = inZone(m); });
+  wildlife.forEach((g) => { g.visible = showWildlife && inZone(g); });
+  cove.visible = activeZone === 'all' || activeZone === 'water';
+}
+const wildToggle = document.getElementById('wildToggle');
+wildToggle.addEventListener('click', () => {
+  showWildlife = !showWildlife;
+  wildToggle.classList.toggle('active', showWildlife);
+  wildToggle.textContent = `Wildlife: ${showWildlife ? 'on' : 'off'}`;
+  applyFilter();
+});
 
-document.querySelectorAll('#hud button').forEach((btn) => {
+document.querySelectorAll('#hud button[data-zone]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#hud button').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('#hud button[data-zone]').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     const zone = btn.dataset.zone;
-    meshes.forEach((m) => { m.visible = zone === 'all' || m.userData.zone === zone; });
+    activeZone = zone;
+    applyFilter();
     desiredCamPos.set(...zoneTargets[zone].pos);
     desiredTarget.set(...zoneTargets[zone].target);
     isTransitioning = true;
@@ -770,15 +1033,19 @@ function animate() {
     if (camera.position.distanceTo(desiredCamPos) < 0.05) isTransitioning = false;
   }
   windTime.value = performance.now() / 1000;
+  updateWildlife(windTime.value);
   controls.update();
   raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(meshes.filter((m) => m.visible), false);
+  const targets = [...meshes, ...wildlife].filter((m) => m.visible);
+  const hits = raycaster.intersectObjects(targets, true);
   if (hits.length > 0) {
-    const { name, zone, tris } = hits[0].object.userData;
+    let hit = hits[0].object;
+    while (!hit.userData.name) hit = hit.parent;
+    const { name, zone, tris } = hit.userData;
     tooltip.textContent = `${name}  •  Zone: ${zone.toUpperCase()}  •  ${tris} triangles`;
     document.body.style.cursor = 'pointer';
   } else {
-    tooltip.textContent = 'Hover over a tree or fern to inspect';
+    tooltip.textContent = 'Hover over a plant or animal to inspect';
     document.body.style.cursor = 'default';
   }
   renderer.render(scene, camera);
