@@ -1,5 +1,6 @@
-![Windward Oʻahu Flora & Fauna](https://raw.githubusercontent.com/sabertoothlyon/portfolio/master/images/windward-oahu-flora.jpg)
 # Windward Oʻahu Low-Poly Flora and Fauna
+
+![Windward Oʻahu Flora & Fauna](https://raw.githubusercontent.com/sabertoothlyon/portfolio/master/images/windward-oahu-flora.jpg)
 
 A low-poly 3D showcase of windward Oʻahu plants and animals.
 
